@@ -1,4 +1,4 @@
-import {type ReactNode, useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {useLoaderData, useNavigate, useRevalidator} from 'react-router';
 import {requireAdmin, type SessionPayload} from '~/lib/admin/auth';
 import {
@@ -59,20 +59,9 @@ const PAGE_SIZE = 25;
 const LARGE_DOWNLOAD_WARNING_THRESHOLD = 4;
 const BULK_CHECK_DELIVERED_NO_EMAIL = 'check_delivered__no_email';
 
-interface SnapshotRow {
-  approved_cnt: number | null;
+interface UncashedRow {
   check_delivered_cnt: number | null;
-  check_deposited_cnt: number | null;
   check_written_cnt: number | null;
-  in_pipeline_amount: number | null;
-  new_last_30d: number | null;
-  new_last_7d: number | null;
-  oldest_pending_at: string | null;
-  pending_amount: number | null;
-  pending_cnt: number | null;
-  rejected_cnt: number | null;
-  sum_total_requested: number | null;
-  total_submissions: number | null;
   uncashed_amount: number | null;
 }
 
@@ -158,31 +147,20 @@ export async function loader({request, context}: Route.LoaderArgs) {
   }
   const whereClause = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
 
-  const snapshotSql = `SELECT
-       COUNT(*) AS total_submissions,
-       COALESCE(SUM(${amountExpr}), 0) AS sum_total_requested,
-       SUM(CASE WHEN s.status = 'pending' THEN 1 ELSE 0 END) AS pending_cnt,
-       SUM(CASE WHEN s.status = 'approved' THEN 1 ELSE 0 END) AS approved_cnt,
+  const uncashedSql = `SELECT
        SUM(CASE WHEN s.status = 'check_written' THEN 1 ELSE 0 END) AS check_written_cnt,
        SUM(CASE WHEN s.status = 'check_delivered' THEN 1 ELSE 0 END) AS check_delivered_cnt,
-       SUM(CASE WHEN s.status = 'check_deposited' THEN 1 ELSE 0 END) AS check_deposited_cnt,
-       SUM(CASE WHEN s.status = 'rejected' THEN 1 ELSE 0 END) AS rejected_cnt,
-       SUM(CASE WHEN s.status IN ('check_written', 'check_delivered') THEN ${uncashedAmountExpr} ELSE 0 END) AS uncashed_amount,
-       SUM(CASE WHEN s.status = 'pending' THEN ${amountExpr} ELSE 0 END) AS pending_amount,
-       SUM(CASE WHEN s.status IN ('approved', 'check_written', 'check_delivered') THEN ${amountExpr} ELSE 0 END) AS in_pipeline_amount,
-       SUM(CASE WHEN s.submitted_at >= datetime('now', '-7 days') THEN 1 ELSE 0 END) AS new_last_7d,
-       SUM(CASE WHEN s.submitted_at >= datetime('now', '-30 days') THEN 1 ELSE 0 END) AS new_last_30d,
-       MIN(CASE WHEN s.status = 'pending' THEN s.submitted_at END) AS oldest_pending_at
+       SUM(CASE WHEN s.status IN ('check_written', 'check_delivered') THEN ${uncashedAmountExpr} ELSE 0 END) AS uncashed_amount
      FROM submissions s
      ${budgetJoin}
      ${baseWhereClause}`;
 
-  const snapshotBinds = [...budgetJoinBinds, ...baseWhereBinds];
-  const snapshotStmt = db.prepare(snapshotSql);
-  const snapshotPromise =
-    snapshotBinds.length > 0
-      ? snapshotStmt.bind(...snapshotBinds).first<SnapshotRow>()
-      : snapshotStmt.first<SnapshotRow>();
+  const uncashedBinds = [...budgetJoinBinds, ...baseWhereBinds];
+  const uncashedStmt = db.prepare(uncashedSql);
+  const uncashedPromise =
+    uncashedBinds.length > 0
+      ? uncashedStmt.bind(...uncashedBinds).first<UncashedRow>()
+      : uncashedStmt.first<UncashedRow>();
 
   const listSql = `SELECT s.id, s.requester_name, s.requester_email, ${amountExpr} AS total_amount, s.status, s.submitted_at, s.updated_at,
        s.school_year_id, y.label AS school_year_label, s.check_number,
@@ -223,7 +201,7 @@ export async function loader({request, context}: Route.LoaderArgs) {
   const listBinds = [...budgetJoinBinds, ...whereBinds];
   const countBinds = [...budgetJoinBinds, ...whereBinds];
 
-  const [listBundle, snapshotRow, statusAggResult] = await Promise.all([
+  const [listBundle, uncashedRow, statusAggResult] = await Promise.all([
     Promise.all([
       db
         .prepare(listSql)
@@ -234,7 +212,7 @@ export async function loader({request, context}: Route.LoaderArgs) {
         .bind(...countBinds)
         .first<{count: number}>(),
     ]),
-    snapshotPromise,
+    uncashedPromise,
     statusAggPromise,
   ]);
 
@@ -243,30 +221,13 @@ export async function loader({request, context}: Route.LoaderArgs) {
   const totalCount = countResult?.count ?? 0;
 
   const stats = buildSubmissionStatsFromAggRows(statusAggResult.results);
-  const dropdownStats = stats;
 
-  const snap = snapshotRow ?? ({} as SnapshotRow);
-  const writtenCount = Number(snap.check_written_cnt ?? 0) || 0;
-  const deliveredCount = Number(snap.check_delivered_cnt ?? 0) || 0;
+  const uncashed = uncashedRow ?? ({} as UncashedRow);
+  const writtenCount = Number(uncashed.check_written_cnt ?? 0) || 0;
+  const deliveredCount = Number(uncashed.check_delivered_cnt ?? 0) || 0;
   const uncashedStats = {
-    deliveredCount,
-    totalAmount: Number(snap.uncashed_amount ?? 0) || 0,
+    totalAmount: Number(uncashed.uncashed_amount ?? 0) || 0,
     totalCount: writtenCount + deliveredCount,
-    writtenCount,
-  };
-
-  const snapshot = {
-    approvedCount: Number(snap.approved_cnt ?? 0) || 0,
-    checkDepositedCount: Number(snap.check_deposited_cnt ?? 0) || 0,
-    inPipelineAmount: Number(snap.in_pipeline_amount ?? 0) || 0,
-    newLast30d: Number(snap.new_last_30d ?? 0) || 0,
-    newLast7d: Number(snap.new_last_7d ?? 0) || 0,
-    oldestPendingAt: snap.oldest_pending_at?.trim() || null,
-    pendingAmount: Number(snap.pending_amount ?? 0) || 0,
-    pendingCount: Number(snap.pending_cnt ?? 0) || 0,
-    rejectedCount: Number(snap.rejected_cnt ?? 0) || 0,
-    sumTotalRequested: Number(snap.sum_total_requested ?? 0) || 0,
-    totalSubmissions: Number(snap.total_submissions ?? 0) || 0,
   };
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
@@ -280,10 +241,8 @@ export async function loader({request, context}: Route.LoaderArgs) {
       sort: validSort,
       status: statusFilter,
     },
-    dropdownStats,
     pagination: {page, totalPages, totalCount},
     schoolYears,
-    snapshot,
     stats,
     submissions,
     uncashedStats,
@@ -340,14 +299,67 @@ function buildBulkStatusApplyOptions(): {label: string; value: string}[] {
 
 const BULK_STATUS_APPLY_OPTIONS = buildBulkStatusApplyOptions();
 
-function statusFilterSelectOptions(stats: SubmissionStats): {label: string; value: string}[] {
-  return [
-    {label: `All (${stats.grandCount})`, value: ''},
-    ...stats.perStatus.map(({count, status}) => ({
-      label: `${ADMIN_SUBMISSION_STATUS_LABELS[status]} (${count})`,
-      value: status,
-    })),
-  ];
+const STATUS_DOT: Record<string, string> = {
+  approved: 'bg-creek-green',
+  check_deposited: 'bg-slate-400',
+  check_delivered: 'bg-purple-500',
+  check_written: 'bg-indigo-500',
+  pending: 'bg-spirit-gold',
+  rejected: 'bg-red-500',
+};
+
+function StatusTotalLink({
+  active,
+  amount,
+  count,
+  href,
+  label,
+  status,
+}: {
+  active: boolean;
+  amount: number;
+  count: number;
+  href: string;
+  label: string;
+  status?: string;
+}) {
+  const dot = status ? STATUS_DOT[status] : undefined;
+  return (
+    <a
+      className={`rounded-lg border px-3 py-2 font-body transition-colors ${
+        active
+          ? 'border-eagle-blue bg-eagle-blue/[0.06] ring-1 ring-eagle-blue'
+          : 'border-transparent bg-warm-white/70 hover:bg-warm-white'
+      }`}
+      href={href}
+    >
+      <div className="flex items-center gap-1.5 text-xs font-medium text-charcoal/70">
+        {dot ? (
+          <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />
+        ) : null}
+        <span className="truncate">{label}</span>
+      </div>
+      <div className="mt-1 font-heading text-lg font-semibold tabular-nums text-charcoal">
+        {count}
+      </div>
+      <div className="text-xs tabular-nums text-charcoal/60">{formatUsd(amount)}</div>
+    </a>
+  );
+}
+
+function BudgetLineList({value}: {value: string | null}) {
+  const lines = (value ?? '')
+    .split(', ')
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return <span className="text-gray-400">—</span>;
+  return (
+    <ul>
+      {lines.map((line) => (
+        <li key={line}>{line}</li>
+      ))}
+    </ul>
+  );
 }
 
 function StatusBadge({status}: {status: string}) {
@@ -394,50 +406,9 @@ interface R2OrphanRow {
   uploaded: string | null;
 }
 
-function KpiTile({
-  href,
-  label,
-  sublabel,
-  value,
-}: {
-  href?: string;
-  label: string;
-  sublabel?: string;
-  value: ReactNode;
-}) {
-  const inner = (
-    <>
-      <p className="text-xs font-medium text-gray-500 font-body">{label}</p>
-      <p className="mt-1 text-2xl font-heading font-bold tabular-nums text-charcoal">{value}</p>
-      {sublabel ? <p className="mt-0.5 text-xs text-gray-400 font-body">{sublabel}</p> : null}
-    </>
-  );
-  const className =
-    'rounded-xl border border-gray-200 bg-white p-4 shadow-sm transition-colors font-body' +
-    (href ? ' hover:border-eagle-blue/40 hover:bg-eagle-blue/[0.03]' : '');
-
-  if (href) {
-    return (
-      <a className={className} href={href}>
-        {inner}
-      </a>
-    );
-  }
-  return <div className={className}>{inner}</div>;
-}
-
 export default function AdminReimbursements() {
-  const {
-    dropdownStats,
-    filters,
-    pagination,
-    schoolYears,
-    snapshot,
-    stats,
-    submissions,
-    uncashedStats,
-    user,
-  } = useLoaderData<typeof loader>();
+  const {filters, pagination, schoolYears, stats, submissions, uncashedStats, user} =
+    useLoaderData<typeof loader>();
   const navigate = useNavigate();
   const revalidator = useRevalidator();
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -617,10 +588,6 @@ export default function AdminReimbursements() {
     navigate(buildSearch({budget: e.target.value || undefined, page: '1'}));
   };
 
-  const handleStatusChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    navigate(buildSearch({page: '1', status: e.target.value}));
-  };
-
   const scanR2Orphans = async () => {
     setR2ScanLoading(true);
     setR2Error(null);
@@ -767,189 +734,109 @@ export default function AdminReimbursements() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 py-8">
-        {/* Dashboard snapshot KPIs (school year + search; status filters the table only) */}
         <section
-          aria-labelledby="snapshot-heading"
-          className="mb-6 rounded-xl border border-gray-200 bg-white p-5 shadow-sm"
+          aria-labelledby="submission-stats-heading"
+          className="mb-6 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5"
         >
-          <h2
-            className="text-sm font-semibold uppercase tracking-wide text-gray-600 font-body"
-            id="snapshot-heading"
-          >
-            Snapshot
+          <h2 className="sr-only" id="submission-stats-heading">
+            Totals by status
           </h2>
-          <p className="mt-1 text-xs text-gray-500 font-body max-w-3xl mb-4">
-            Volume and pipeline for the current <strong className="font-medium">school year</strong>
-            {filters.budget ? (
-              <>
-                , <strong className="font-medium">budget line</strong>
-              </>
-            ) : null}
-            , and <strong className="font-medium">search</strong>
-            {filters.budget
-              ? '. Amounts are the sum of receipt lines on that budget account.'
-              : '. Status filters the table only.'}
+          <p
+            className="font-body text-xs font-medium text-charcoal/60"
+            title={
+              filters.budget
+                ? 'Written and delivered checks. Amount is the selected budget line.'
+                : 'Written and delivered checks. Amount uses the treasurer check total when set, otherwise the submission total.'
+            }
+          >
+            Uncashed checks
           </p>
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-            <KpiTile label="Submissions" sublabel="In scope" value={snapshot.totalSubmissions} />
-            <KpiTile
-              label="Total requested"
-              sublabel={filters.budget ? 'Sum of budget line amounts' : 'Sum of claim totals'}
-              value={formatUsd(snapshot.sumTotalRequested)}
+          <p className="mt-1 flex items-baseline gap-3">
+            <span className="font-bold font-heading tabular-nums text-3xl text-charcoal">
+              {uncashedStats.totalCount}
+            </span>
+            <span className="font-heading font-semibold tabular-nums text-charcoal text-xl">
+              {formatUsd(uncashedStats.totalAmount)}
+            </span>
+          </p>
+          <div className="mt-4 grid grid-cols-2 gap-2 border-t border-gray-100 pt-4 sm:grid-cols-4 lg:grid-cols-7">
+            <StatusTotalLink
+              active={filters.status === ''}
+              amount={stats.grandAmount}
+              count={stats.grandCount}
+              href={buildSearch({page: '1', status: ''})}
+              label="All"
             />
-            <KpiTile
-              href={buildSearch({page: '1', status: 'pending'})}
-              label="Pending"
-              sublabel={formatUsd(snapshot.pendingAmount)}
-              value={snapshot.pendingCount}
-            />
-            <KpiTile
-              href={buildSearch({page: '1', status: 'approved'})}
-              label="Approved"
-              value={snapshot.approvedCount}
-            />
-            <KpiTile
-              href={buildSearch({page: '1', status: 'check_deposited'})}
-              label="Deposited"
-              value={snapshot.checkDepositedCount}
-            />
-            <KpiTile
-              href={buildSearch({page: '1', status: 'rejected'})}
-              label="Rejected"
-              value={snapshot.rejectedCount}
-            />
-            <KpiTile
-              label="In pipeline $"
-              sublabel="Approved + uncashed"
-              value={formatUsd(snapshot.inPipelineAmount)}
-            />
-            <KpiTile label="New (7 days)" sublabel="By submit date" value={snapshot.newLast7d} />
-            <KpiTile label="New (30 days)" sublabel="By submit date" value={snapshot.newLast30d} />
-            <KpiTile
-              label="Oldest pending"
-              sublabel="Submitted"
-              value={
-                snapshot.oldestPendingAt ? (
-                  formatDate(snapshot.oldestPendingAt)
-                ) : (
-                  <span className="text-gray-400">—</span>
-                )
-              }
-            />
+            {stats.perStatus.map(({amount, count, status}) => (
+              <StatusTotalLink
+                active={filters.status === status}
+                amount={amount}
+                count={count}
+                href={buildSearch({page: '1', status})}
+                key={status}
+                label={ADMIN_SUBMISSION_STATUS_LABELS[status]}
+                status={status}
+              />
+            ))}
+            {stats.other ? (
+              <div
+                className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 font-body"
+                title={stats.other.statuses.join(', ')}
+              >
+                <div className="text-xs font-medium text-amber-900/80">Other</div>
+                <div className="mt-1 font-heading text-lg font-semibold tabular-nums text-charcoal">
+                  {stats.other.count}
+                </div>
+                <div className="text-xs tabular-nums text-charcoal/60">
+                  {formatUsd(stats.other.amount)}
+                </div>
+              </div>
+            ) : null}
           </div>
         </section>
 
-        {/* Outstanding uncashed checks */}
-        <section
-          aria-labelledby="uncashed-stats-heading"
-          className="mb-6 rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50/80 to-purple-50/50 p-5 shadow-sm"
-        >
-          <h2
-            className="text-sm font-semibold uppercase tracking-wide text-indigo-900/80 font-body"
-            id="uncashed-stats-heading"
-          >
-            Outstanding uncashed checks
-          </h2>
-          <p className="mt-1 text-xs text-indigo-900/60 font-body max-w-2xl">
-            Submissions in <strong className="font-medium">Written</strong> or{' '}
-            <strong className="font-medium">Delivered</strong> (not yet{' '}
-            <strong className="font-medium">Deposited</strong>).
-            {filters.budget
-              ? ' Dollar total is the selected budget line amount on those submissions.'
-              : ' Dollar total uses the treasurer check amount when set, otherwise the submission total.'}{' '}
-            Scoped by <strong className="font-medium">school year</strong>
-            {filters.budget ? (
-              <>
-                , <strong className="font-medium">budget line</strong>
-              </>
-            ) : null}
-            , and <strong className="font-medium">search</strong>; status filters the table only.
-          </p>
-          <div className="mt-4 flex flex-wrap items-end gap-6 sm:gap-10">
-            <div>
-              <p className="text-xs font-medium text-indigo-900/70 font-body">Open items</p>
-              <p className="mt-0.5 text-3xl font-heading font-bold tabular-nums text-indigo-950">
-                {uncashedStats.totalCount}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs font-medium text-indigo-900/70 font-body">Combined amount</p>
-              <p className="mt-0.5 text-3xl font-heading font-bold tabular-nums text-indigo-950">
-                {formatUsd(uncashedStats.totalAmount)}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-body border-t border-indigo-200/60 pt-3 sm:border-t-0 sm:border-l sm:pl-8 sm:pt-0 w-full sm:w-auto">
-              <a
-                className="text-indigo-800 hover:text-indigo-950 underline underline-offset-2"
-                href={buildSearch({status: 'check_written', page: '1'})}
-              >
-                Written: {uncashedStats.writtenCount}
-              </a>
-              <a
-                className="text-purple-900 hover:text-purple-950 underline underline-offset-2"
-                href={buildSearch({status: 'check_delivered', page: '1'})}
-              >
-                Delivered (uncashed): {uncashedStats.deliveredCount}
-              </a>
-            </div>
-          </div>
-        </section>
-
-        {/* Filter Bar */}
         <div className="mb-6 flex flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-end gap-3">
             <label
-              className="text-sm font-medium text-charcoal font-body"
+              className="flex flex-col gap-1 font-body text-xs font-medium text-charcoal/70"
               htmlFor="school-year-filter"
             >
-              School year:
+              School year
+              <select
+                className="min-w-[8rem] rounded-lg border border-gray-200 bg-white px-3 py-2 font-body text-charcoal text-sm focus:border-eagle-blue focus:ring-1 focus:ring-eagle-blue"
+                id="school-year-filter"
+                onChange={handleSchoolYearChange}
+                value={filters.schoolYear}
+              >
+                <option value="all">All years</option>
+                {schoolYears.map((y) => (
+                  <option key={y.id} value={y.id}>
+                    {y.label}
+                  </option>
+                ))}
+              </select>
             </label>
-            <select
-              className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-charcoal shadow-sm focus:border-eagle-blue focus:ring-1 focus:ring-eagle-blue font-body"
-              id="school-year-filter"
-              onChange={handleSchoolYearChange}
-              value={filters.schoolYear}
+            <label
+              className="flex min-w-[12rem] max-w-sm flex-1 flex-col gap-1 font-body text-xs font-medium text-charcoal/70"
+              htmlFor="budget-filter"
             >
-              <option value="all">All years</option>
-              {schoolYears.map((y) => (
-                <option key={y.id} value={y.id}>
-                  {y.label}
-                </option>
-              ))}
-            </select>
-            <label className="text-sm font-medium text-charcoal font-body" htmlFor="status-filter">
-              Status:
+              Budget line
+              <select
+                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 font-body text-charcoal text-sm focus:border-eagle-blue focus:ring-1 focus:ring-eagle-blue"
+                id="budget-filter"
+                onChange={handleBudgetChange}
+                value={filters.budget}
+              >
+                <option value="">All budget lines</option>
+                {BUDGET_ACCOUNTS.map((account) => (
+                  <option key={account} value={account}>
+                    {account}
+                  </option>
+                ))}
+              </select>
             </label>
-            <select
-              className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-charcoal shadow-sm focus:border-eagle-blue focus:ring-1 focus:ring-eagle-blue font-body"
-              id="status-filter"
-              onChange={handleStatusChange}
-              value={filters.status}
-            >
-              {statusFilterSelectOptions(dropdownStats).map((opt) => (
-                <option key={opt.value === '' ? 'all' : opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <label className="text-sm font-medium text-charcoal font-body" htmlFor="budget-filter">
-              Budget line:
-            </label>
-            <select
-              className="max-w-[min(100%,20rem)] rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-charcoal shadow-sm focus:border-eagle-blue focus:ring-1 focus:ring-eagle-blue font-body"
-              id="budget-filter"
-              onChange={handleBudgetChange}
-              value={filters.budget}
-            >
-              <option value="">All budget lines</option>
-              {BUDGET_ACCOUNTS.map((account) => (
-                <option key={account} value={account}>
-                  {account}
-                </option>
-              ))}
-            </select>
             <button
-              className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-charcoal shadow-sm hover:bg-gray-50 font-body transition-colors"
+              className="rounded-lg border border-gray-200 bg-white px-3 py-2 font-body font-medium text-charcoal text-sm transition-colors hover:bg-gray-50"
               onClick={() => {
                 setR2CleanupOpen(true);
                 setR2Error(null);
@@ -962,7 +849,7 @@ export default function AdminReimbursements() {
             </button>
           </div>
           <form
-            className="flex w-full min-w-0 max-w-4xl flex-wrap items-center gap-2"
+            className="flex w-full min-w-0 max-w-3xl flex-wrap items-center gap-2"
             onSubmit={(e) => {
               e.preventDefault();
               const fd = new FormData(e.currentTarget);
@@ -975,7 +862,7 @@ export default function AdminReimbursements() {
             </label>
             <input
               autoComplete="off"
-              className="min-h-[2.5rem] min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-charcoal shadow-sm placeholder:text-gray-400 focus:border-eagle-blue focus:ring-1 focus:ring-eagle-blue font-body"
+              className="min-h-[2.5rem] min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2 font-body text-charcoal text-sm placeholder:text-gray-400 focus:border-eagle-blue focus:ring-1 focus:ring-eagle-blue"
               defaultValue={filters.q}
               id="admin-reimb-search"
               key={filters.q}
@@ -984,14 +871,14 @@ export default function AdminReimbursements() {
               type="search"
             />
             <button
-              className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-charcoal shadow-sm hover:bg-gray-50 font-body transition-colors"
+              className="rounded-lg border border-gray-200 bg-white px-3 py-2 font-body font-medium text-charcoal text-sm transition-colors hover:bg-gray-50"
               type="submit"
             >
               Search
             </button>
             {filters.q ? (
               <button
-                className="text-sm text-eagle-blue hover:text-eagle-blue/80 font-medium font-body underline-offset-2 hover:underline"
+                className="font-body font-medium text-eagle-blue text-sm underline-offset-2 hover:underline"
                 onClick={() => navigate(buildSearch({page: '1', q: undefined}))}
                 type="button"
               >
@@ -1000,77 +887,6 @@ export default function AdminReimbursements() {
             ) : null}
           </form>
         </div>
-
-        <section aria-labelledby="submission-stats-heading" className="mb-6">
-          <h2
-            className="text-sm font-semibold text-charcoal font-heading mb-2"
-            id="submission-stats-heading"
-          >
-            Totals by status
-          </h2>
-          <p className="text-xs text-gray-500 font-body mb-3">
-            Counts and amounts for the current <strong className="font-medium">school year</strong>
-            {filters.budget ? (
-              <>
-                , <strong className="font-medium">budget line</strong>
-              </>
-            ) : null}
-            , and <strong className="font-medium">search</strong>
-            {filters.budget
-              ? '. Amounts are receipt lines on that budget account.'
-              : '. Click a status to filter the table only.'}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <a
-              className={`block min-w-[6.5rem] rounded-lg border px-3 py-2 text-left shadow-sm transition-colors font-body ${
-                filters.status === ''
-                  ? 'border-eagle-blue bg-eagle-blue/5 ring-2 ring-eagle-blue/40'
-                  : 'border-gray-200 bg-white hover:bg-gray-50'
-              }`}
-              href={buildSearch({page: '1', status: ''})}
-            >
-              <div className="text-xs font-medium text-gray-500">All</div>
-              <div className="text-lg font-semibold text-charcoal tabular-nums">
-                {stats.grandCount}
-              </div>
-              <div className="text-xs text-gray-600 tabular-nums">
-                {formatUsd(stats.grandAmount)}
-              </div>
-            </a>
-            {stats.perStatus.map(({amount, count, status}) => (
-              <a
-                className={`block min-w-[6.5rem] max-w-[10rem] rounded-lg border px-3 py-2 text-left shadow-sm transition-colors font-body ${
-                  filters.status === status
-                    ? 'border-eagle-blue bg-eagle-blue/5 ring-2 ring-eagle-blue/40'
-                    : 'border-gray-200 bg-white hover:bg-gray-50'
-                }`}
-                href={buildSearch({page: '1', status})}
-                key={status}
-                title={ADMIN_SUBMISSION_STATUS_LABELS[status]}
-              >
-                <div className="text-xs font-medium text-gray-500 truncate">
-                  {ADMIN_SUBMISSION_STATUS_LABELS[status]}
-                </div>
-                <div className="text-lg font-semibold text-charcoal tabular-nums">{count}</div>
-                <div className="text-xs text-gray-600 tabular-nums">{formatUsd(amount)}</div>
-              </a>
-            ))}
-            {stats.other ? (
-              <div
-                className="block min-w-[6.5rem] max-w-[12rem] rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-left shadow-sm font-body"
-                title={stats.other.statuses.join(', ')}
-              >
-                <div className="text-xs font-medium text-amber-900/80">Other status</div>
-                <div className="text-lg font-semibold text-charcoal tabular-nums">
-                  {stats.other.count}
-                </div>
-                <div className="text-xs text-gray-700 tabular-nums">
-                  {formatUsd(stats.other.amount)}
-                </div>
-              </div>
-            ) : null}
-          </div>
-        </section>
 
         {/* Bulk Action Bar */}
         {selected.size > 0 && (
@@ -1150,10 +966,10 @@ export default function AdminReimbursements() {
                   {filters.budget
                     ? 'Try a different budget line, school year, or search'
                     : filters.q && filters.status
-                      ? 'Try a different search or status filter'
+                      ? 'Try a different search or status'
                       : filters.q
                         ? 'Try a different search term'
-                        : 'Try changing the status filter'}
+                        : 'Try another status'}
                 </p>
               )}
             </div>
@@ -1173,55 +989,55 @@ export default function AdminReimbursements() {
                       />
                     </th>
                     <th
-                      className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-gray-500 font-body"
+                      className="px-4 py-3 font-body text-xs font-medium text-charcoal/60"
                       scope="col"
                     >
                       Date
                     </th>
                     <th
-                      className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-gray-500 font-body"
+                      className="px-4 py-3 font-body text-xs font-medium text-charcoal/60"
                       scope="col"
                     >
                       Requester
                     </th>
                     <th
-                      className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-gray-500 font-body hidden md:table-cell"
+                      className="px-4 py-3 font-body text-xs font-medium text-charcoal/60 hidden md:table-cell"
                       scope="col"
                     >
                       Email
                     </th>
                     <th
-                      className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-gray-500 font-body text-right"
+                      className="px-4 py-3 font-body text-xs font-medium text-charcoal/60 text-right"
                       scope="col"
                     >
                       Amount
                     </th>
                     <th
-                      className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-gray-500 font-body hidden sm:table-cell"
+                      className="px-4 py-3 font-body text-xs font-medium text-charcoal/60"
                       scope="col"
                     >
-                      Budget
+                      Budget line
                     </th>
                     <th
-                      className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-gray-500 font-body hidden md:table-cell text-right"
+                      className="px-4 py-3 font-body text-xs font-medium text-charcoal/60 hidden md:table-cell text-right"
                       scope="col"
                     >
                       Check #
                     </th>
                     <th
-                      className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-gray-500 font-body hidden lg:table-cell"
+                      className="px-4 py-3 font-body text-xs font-medium text-charcoal/60 hidden lg:table-cell"
                       scope="col"
                     >
                       School year
                     </th>
                     <th
-                      className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-gray-500 font-body"
+                      className="px-4 py-3 font-body text-xs font-medium text-charcoal/60"
                       scope="col"
                     >
                       Status
                     </th>
                     <th
-                      className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-gray-500 font-body text-right"
+                      className="px-4 py-3 font-body text-xs font-medium text-charcoal/60 text-right"
                       scope="col"
                     >
                       Actions
@@ -1255,11 +1071,8 @@ export default function AdminReimbursements() {
                       <td className="px-4 py-3 text-sm text-charcoal font-body text-right tabular-nums">
                         {formatUsd(sub.total_amount)}
                       </td>
-                      <td
-                        className="px-4 py-3 text-sm text-gray-600 font-body hidden sm:table-cell max-w-[14rem] truncate"
-                        title={sub.budget_accounts?.trim() || undefined}
-                      >
-                        {sub.budget_accounts?.trim() ? sub.budget_accounts.trim() : '—'}
+                      <td className="max-w-[18rem] px-4 py-3 font-body text-gray-600 text-sm">
+                        <BudgetLineList value={sub.budget_accounts} />
                       </td>
                       <td className="px-4 py-3 text-sm text-charcoal font-body hidden md:table-cell text-right tabular-nums whitespace-nowrap">
                         {sub.check_number?.trim() ? sub.check_number.trim() : '—'}
@@ -1426,19 +1239,19 @@ export default function AdminReimbursements() {
                           />
                         </th>
                         <th
-                          className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-gray-500 font-body"
+                          className="px-3 py-2 font-body text-xs font-medium text-charcoal/60"
                           scope="col"
                         >
                           Key
                         </th>
                         <th
-                          className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-gray-500 font-body whitespace-nowrap"
+                          className="px-3 py-2 font-body text-xs font-medium text-charcoal/60 whitespace-nowrap"
                           scope="col"
                         >
                           Size
                         </th>
                         <th
-                          className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-gray-500 font-body whitespace-nowrap hidden sm:table-cell"
+                          className="px-3 py-2 font-body text-xs font-medium text-charcoal/60 whitespace-nowrap hidden sm:table-cell"
                           scope="col"
                         >
                           Uploaded

@@ -18,9 +18,10 @@ Convert a QuickBooks "Profit and Loss Detail" CSV into the PTA budget spreadshee
    - How to handle decreased actuals vs previous month (usually QB reclassifications — use P&L as-is)
 3. Extract "Total for ..." lines from P&L and map to budget lines (see tables below)
 4. Round all amounts to nearest whole dollar
-5. Update header: new balance, date, key changes notes
-6. Recalculate carry-forward, income, and expense totals
-7. Write new CSV (e.g., `March 2026.csv`)
+5. Update header: new balance, available-for-expenses (see formula below), date, key changes notes
+6. In key changes, include an **Over budget** section for any expense line whose actuals exceed Fall Approved (even if unchanged vs last month)
+7. Recalculate carry-forward, income, and expense totals
+8. Write new CSV (e.g., `March 2026.csv`)
 
 ## Category Mapping: Income
 
@@ -30,8 +31,8 @@ Convert a QuickBooks "Profit and Loss Detail" CSV into the PTA budget spreadshee
 | Sales - Merchandise | Add to Store total |
 | Store (Online and on campus) | Store (Online and on campus) |
 | Contributions > Business Contributions | Business contributions |
-| Carnival Income (total w/ subs) | Fundraiser #1 (Carnival) |
-| Parties with a Purpose | Community Fundraisers/Parties with a Purpose |
+| Carnival Income (total w/ subs) | Fundraiser #1 (Carnival) - Wristbands/medallions/etc. |
+| Parties with a Purpose / Community Fundraiser | Community Fundraisers/Parties with a Purpose |
 | Spring Fling | Fundraiser #2 (Spring Fling) |
 | Annual Fund > Business Contributions | Annual Fund — Businesses |
 | Annual Fund > Family Contributions | Annual Fund — Families |
@@ -69,7 +70,7 @@ Convert a QuickBooks "Profit and Loss Detail" CSV into the PTA budget spreadshee
 | Membership Management | Admin - Membership management |
 | Texas PTA Dues | Admin - Membership dues to TXPTA |
 | Website | Admin - Website |
-| Carnival Expenses | Fundraiser #1 (Carnival) |
+| Carnival Expenses | Fundraiser #1 (Carnival) (expense line; do not combine with carnival income) |
 | Online Store | Online Store — cost of goods |
 | Spring Fling Expenses | Fundraiser #2 (Spring Fling) |
 | Sponsor Signs | Fundraiser - Sponsorship signs |
@@ -77,7 +78,8 @@ Convert a QuickBooks "Profit and Loss Detail" CSV into the PTA budget spreadshee
 | Snacks | Snacks for classrooms |
 | Special Area Teachers | Classroom - Special Areas teacher reimbursement |
 | Teacher Reimbursement | Classroom - Teacher reimbursement |
-| School T-Shirts + Field Day T-Shirts | Student & teacher merch |
+| School T-Shirts / Field Day T-Shirts / School T-Shirts + Field Day T-Shirts | Student & teacher merch |
+| Field Trips | Academic Enrichment (additive with Academic Enrichment leaf) |
 | Yearbook Printing | Yearbook |
 | Teacher Grants Fall | Teacher grant program for Fall |
 | Teacher Grants Spring | Teacher grant program for Spring |
@@ -92,7 +94,7 @@ Convert a QuickBooks "Profit and Loss Detail" CSV into the PTA budget spreadshee
 - **Blank vs $0**: Blank = no activity ever. `$0` = explicitly zero.
 - **Row 1**: Title cell, balance cell, available-for-expenses cell, empty cell, then multiline quoted cell with key changes (embedded newlines).
   - Balance cell (B1): `current balance $XX,XXX.00` — the bank balance the user provides.
-  - Available for expenses cell (C1): `available for expenses $XX,XXX.00` — calculated as current balance minus carry-forward total (e.g. $59,011 - $27,500 = $31,511).
+  - Available for expenses cell (C1): `available for expenses $XX,XXX.00` — current balance minus carry-forward total minus Additional Staffing funds (Music, Art & PE), which is booked but paid at year-end (e.g. $238,450.90 − $27,500 − $85,000 = $125,950.90).
 - **Date**: Update "Budget Actuals as of [date]" in INCOME and EXPENSES header rows.
 
 ### Three-Section Layout
@@ -111,13 +113,23 @@ This separation makes it clear what the PTA actually raised and spent vs. what w
   Key changes from [Previous Month]:
 
   Income:
-  - [line]: $old -> $new (+$diff, [source] in [month])
+  - [line]: $old -> $new (+$diff)
 
   Expenses:
   - New activity: [line] $amount, ...
   - Increases: [line] $old->$new, ...
   - Reclassified: [line] $old->$new, ... (if QB reclassifications)
+
+  Over budget:
+  - [expense line] $actual vs $fallApproved (+$over)
 ```
+
+**Over budget rules:**
+- Expenses only (income over goal is not listed here).
+- Compare final actuals to **Fall Approved Budget** (not last month).
+- Include every over-budget expense line, even if the amount did not change vs the prior month (e.g. sponsorship signs still over).
+- Format: `$actual vs $approved (+$overage)`, sorted alphabetically by line name.
+- Implemented in `app/lib/budget/generate-month.ts` (`buildKeyChanges`) when using Admin → Budgets; mirror the same when converting manually.
 
 ## Common Issues
 

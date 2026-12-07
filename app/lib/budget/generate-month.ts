@@ -111,10 +111,15 @@ function previousActualsMap(annotated: BudgetRow[]): Map<string, number | null> 
   return map;
 }
 
+function moneyLabel(n: number): string {
+  return `$${n.toLocaleString('en-US')}`;
+}
+
 function buildKeyChanges(
   previousLabel: string,
   prev: Map<string, number | null>,
   next: Map<string, number>,
+  fallBudgets: Map<string, number | null>,
   incomeCategories: Set<string>,
   expenseCategories: Set<string>,
 ): string {
@@ -122,36 +127,48 @@ function buildKeyChanges(
   const newExpense: string[] = [];
   const increases: string[] = [];
   const decreases: string[] = [];
+  const overBudget: string[] = [];
 
   for (const [line, newAmt] of next) {
     const oldRaw = prev.get(line);
     const old = oldRaw == null ? null : roundDollars(oldRaw);
     if (incomeCategories.has(line)) {
       if (old == null && newAmt !== 0) {
-        incomeLines.push(`  - ${line}: (new) $${newAmt.toLocaleString('en-US')}`);
+        incomeLines.push(`  - ${line}: (new) ${moneyLabel(newAmt)}`);
       } else if (old != null && old !== newAmt) {
         const diff = newAmt - old;
-        const sign = diff >= 0 ? '+' : '';
+        const sign = diff >= 0 ? '+' : '-';
         incomeLines.push(
-          `  - ${line}: $${old.toLocaleString('en-US')} -> $${newAmt.toLocaleString('en-US')} (${sign}$${diff.toLocaleString('en-US')})`,
+          `  - ${line}: ${moneyLabel(old)} -> ${moneyLabel(newAmt)} (${sign}${moneyLabel(Math.abs(diff))})`,
         );
       }
       continue;
     }
     if (expenseCategories.has(line)) {
       if ((old == null || old === 0) && newAmt !== 0) {
-        newExpense.push(`${line} $${newAmt.toLocaleString('en-US')}`);
+        newExpense.push(`${line} ${moneyLabel(newAmt)}`);
       } else if (old != null && newAmt > old) {
-        increases.push(
-          `${line} $${old.toLocaleString('en-US')}->$${newAmt.toLocaleString('en-US')}`,
-        );
+        increases.push(`${line} ${moneyLabel(old)}->${moneyLabel(newAmt)}`);
       } else if (old != null && newAmt < old) {
-        decreases.push(
-          `${line} $${old.toLocaleString('en-US')}->$${newAmt.toLocaleString('en-US')}`,
-        );
+        decreases.push(`${line} ${moneyLabel(old)}->${moneyLabel(newAmt)}`);
       }
     }
   }
+
+  // Final actuals (P&L update or prior template) vs Fall Approved — expenses only.
+  const allExpenseLines = new Set([...expenseCategories, ...next.keys()]);
+  for (const line of allExpenseLines) {
+    if (!expenseCategories.has(line)) continue;
+    const fallRaw = fallBudgets.get(line);
+    if (fallRaw == null) continue;
+    const fall = roundDollars(fallRaw);
+    const actual =
+      next.get(line) ?? (prev.get(line) != null ? roundDollars(prev.get(line)!) : null);
+    if (actual == null || actual <= fall) continue;
+    const over = actual - fall;
+    overBudget.push(`${line} ${moneyLabel(actual)} vs ${moneyLabel(fall)} (+${moneyLabel(over)})`);
+  }
+  overBudget.sort((a, b) => a.localeCompare(b));
 
   const parts = [`  Key changes from ${previousLabel}:`, ''];
   if (incomeLines.length) {
@@ -162,6 +179,10 @@ function buildKeyChanges(
     if (newExpense.length) parts.push(`  - New activity: ${newExpense.join(', ')}`);
     if (increases.length) parts.push(`  - Increases: ${increases.join(', ')}`);
     if (decreases.length) parts.push(`  - Reclassified: ${decreases.join(', ')}`);
+  }
+  if (overBudget.length) {
+    if (parts[parts.length - 1] !== '') parts.push('');
+    parts.push('  Over budget:', ...overBudget.map((line) => `  - ${line}`));
   }
   if (parts.length <= 2) {
     parts.push('  (No material line-item changes vs template.)');
@@ -252,13 +273,36 @@ export function generateMonthBudget(input: GenerateMonthInput): GenerateMonthRes
   }
 
   let carryForwardActuals = 0;
+  let reservedStaffing = 0;
   for (const row of annotated) {
-    if (row.kind !== 'line' || row.section !== 'carry-forward') continue;
-    const amt =
-      parseMoney(row.cells[ACTUALS_COL] ?? '') ?? parseMoney(row.cells[FALL_COL] ?? '') ?? 0;
-    carryForwardActuals += roundDollars(amt);
+    if (row.kind !== 'line') continue;
+    const cat = row.cells[0]?.trim() ?? '';
+    if (row.section === 'carry-forward') {
+      const amt =
+        parseMoney(row.cells[ACTUALS_COL] ?? '') ?? parseMoney(row.cells[FALL_COL] ?? '') ?? 0;
+      carryForwardActuals += roundDollars(amt);
+      continue;
+    }
+    // End-of-year Music/Art/PE payment is booked in actuals but cash leaves later —
+    // reserve it so "available for expenses" reflects spendable cash.
+    if (/^Additional Staffing funds/i.test(cat)) {
+      const amt =
+        nextActuals.get(cat) ??
+        parseMoney(row.cells[ACTUALS_COL] ?? '') ??
+        parseMoney(row.cells[FALL_COL] ?? '') ??
+        0;
+      reservedStaffing += roundDollars(amt);
+    }
   }
-  const availableCents = input.bankBalanceCents - carryForwardActuals * 100;
+  const availableCents =
+    input.bankBalanceCents - carryForwardActuals * 100 - reservedStaffing * 100;
+
+  const fallBudgets = new Map<string, number | null>();
+  for (const row of annotated) {
+    if (row.kind !== 'line') continue;
+    const cat = row.cells[0]?.trim() ?? '';
+    fallBudgets.set(cat, parseMoney(row.cells[FALL_COL] ?? ''));
+  }
 
   const header = padRow([...(rows[0] ?? [])], 4);
   header[1] = `current balance ${formatCentsAsMoney(input.bankBalanceCents)}`;
@@ -267,6 +311,7 @@ export function generateMonthBudget(input: GenerateMonthInput): GenerateMonthRes
     input.previousLabel,
     prevActuals,
     nextActuals,
+    fallBudgets,
     incomeCategories,
     expenseCategories,
   );
