@@ -127,20 +127,20 @@ export function Header() {
       ) : null}
       <Container className="flex items-center justify-between py-[18px]">
         <Link aria-label="Barton Hills Elementary PTA home" className="shrink-0" to="/">
-          <span className="hidden md:inline">
+          <span className="hidden lg:inline">
             <HeaderLogo />
           </span>
-          <span className="md:hidden">
+          <span className="lg:hidden">
             <HeaderLogo compact />
           </span>
         </Link>
 
-        <nav aria-label="Main navigation" className="hidden items-center gap-0.5 md:flex">
+        <nav aria-label="Main navigation" className="hidden items-center gap-0.5 lg:flex">
           {navLinks.map((link) => (
             <NavLink
               className={({isActive}) =>
                 [
-                  'px-3 py-2.5 text-base font-semibold text-bhe-ink transition-colors hover:text-bhe-green-2',
+                  'px-2.5 py-2.5 text-base font-semibold text-bhe-ink transition-colors hover:text-bhe-green-2',
                   isActive ? 'font-bold underline decoration-2 underline-offset-6' : '',
                 ].join(' ')
               }
@@ -150,12 +150,12 @@ export function Header() {
               {link.label}
             </NavLink>
           ))}
-          <Button className="ml-3" size="md" to={annualFundPath} variant="accent">
+          <Button className="ml-2 shrink-0" size="md" to={annualFundPath} variant="accent">
             Give
           </Button>
         </nav>
 
-        <div className="flex items-center gap-2 md:hidden">
+        <div className="flex items-center gap-2 lg:hidden">
           <Button size="md" to={annualFundPath} variant="accent">
             Give
           </Button>
@@ -201,7 +201,7 @@ export function Header() {
 
       <div
         aria-hidden={!mobileMenuOpen}
-        className={`md:hidden ${mobileMenuOpen ? 'block' : 'hidden'}`}
+        className={`lg:hidden ${mobileMenuOpen ? 'block' : 'hidden'}`}
         id="mobile-menu"
         ref={menuRef}
       >
