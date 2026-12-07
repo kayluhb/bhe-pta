@@ -9,9 +9,6 @@ export type PlMappedAmount = {
   additive?: boolean;
 };
 
-const CARNIVAL_EXPENSES = 'Carnival Expenses';
-const SPRING_FLING_EXPENSES = 'Spring Fling Expenses';
-
 /** Exact leaf name → mapping (used when path-specific rules don't apply). */
 export const EXPENSE_LEAF_MAP: Record<string, string> = {
   'ACPTA Mini Equity Grants': 'ACPTA Mini-Grants & Austin Ed Grants',
@@ -47,10 +44,13 @@ export const EXPENSE_LEAF_MAP: Record<string, string> = {
   'Special Area Teachers': 'Classroom - Special Areas teacher reimbursement',
   'Teacher Reimbursement': 'Classroom - Teacher reimbursement',
   'School T-Shirts + Field Day T-Shirts': 'Student & teacher merch',
+  'School T-Shirts': 'Student & teacher merch',
+  'Field Day T-Shirts': 'Student & teacher merch',
   'Yearbook Printing': 'Yearbook',
   'Teacher Grants Fall': 'Teacher grant program for Fall',
   'Teacher Grants Spring': 'Teacher grant program for Spring',
   'School Improvements': 'School Improvements',
+  'Field Trips': 'Academic Enrichment',
   'Bank Service Charges': 'Admin - Bank & credit card fees',
   'Tax Preparation': 'Admin - Tax return preparation',
   Administrative: 'Admin - PTA expenses',
@@ -92,16 +92,16 @@ export const INCOME_PATH_RULES: Array<{
   },
   {
     match: (path) => leafEquals(path, 'Carnival Income') || leafStartsWith(path, 'Carnival Income'),
-    additive: true,
-    budgetLine: 'Fundraiser #1 (Carnival)',
+    // Distinct from expense line "Fundraiser #1 (Carnival)"
+    budgetLine: 'Fundraiser #1 (Carnival) - Wristbands/medallions/etc.',
   },
   {
-    match: (path) => leafEquals(path, 'Parties with a Purpose'),
+    match: (path) =>
+      leafEquals(path, 'Parties with a Purpose') || leafEquals(path, 'Community Fundraiser'),
     budgetLine: 'Community Fundraisers/Parties with a Purpose',
   },
   {
     match: (path) => leafEquals(path, 'Spring Fling') && !pathIncludes(path, 'Expenses'),
-    additive: true,
     budgetLine: 'Fundraiser #2 (Spring Fling)',
   },
 ];
@@ -149,7 +149,13 @@ export function mapPlTotal(path: string[]): PlMappedAmount | null {
   }
   const expense = EXPENSE_LEAF_MAP[leaf];
   if (expense) {
-    const additive = leaf === CARNIVAL_EXPENSES || leaf === SPRING_FLING_EXPENSES;
+    // Multiple merch P&L leaves can land on the same budget line
+    const additive =
+      leaf === 'School T-Shirts' ||
+      leaf === 'Field Day T-Shirts' ||
+      leaf === 'School T-Shirts + Field Day T-Shirts' ||
+      leaf === 'Field Trips' ||
+      leaf === 'Academic Enrichment';
     return {additive: additive || undefined, budgetLine: expense};
   }
 

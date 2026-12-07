@@ -35,29 +35,25 @@ describe('budget csv helpers', () => {
   });
 });
 
-describe('mapPlTotal fundraiser additive lines', () => {
-  it('marks carnival and spring fling income and expenses as additive on the same budget lines', () => {
+describe('mapPlTotal fundraiser lines', () => {
+  it('maps carnival income and expenses to distinct budget lines', () => {
     expect(mapPlTotal(['Carnival Income'])).toEqual({
-      additive: true,
-      budgetLine: 'Fundraiser #1 (Carnival)',
+      budgetLine: 'Fundraiser #1 (Carnival) - Wristbands/medallions/etc.',
     });
     expect(mapPlTotal(['Carnival Expenses'])).toEqual({
-      additive: true,
       budgetLine: 'Fundraiser #1 (Carnival)',
     });
     expect(mapPlTotal(['Spring Fling'])).toEqual({
-      additive: true,
       budgetLine: 'Fundraiser #2 (Spring Fling)',
     });
     expect(mapPlTotal(['Spring Fling Expenses'])).toEqual({
-      additive: true,
       budgetLine: 'Fundraiser #2 (Spring Fling)',
     });
   });
 });
 
 describe('extractPlBudgetActuals', () => {
-  it('adds carnival income and expenses onto the same budget line', () => {
+  it('keeps carnival income and expenses on separate budget lines', () => {
     const pl = [
       'Carnival Income,,,,,,,,,',
       'Total for Carnival Income,,,,,,,,,1000',
@@ -65,7 +61,8 @@ describe('extractPlBudgetActuals', () => {
       'Total for Carnival Expenses,,,,,,,,,200',
     ].join('\n');
     const {actuals} = extractPlBudgetActuals(pl);
-    expect(actuals.get('Fundraiser #1 (Carnival)')).toBe(1200);
+    expect(actuals.get('Fundraiser #1 (Carnival) - Wristbands/medallions/etc.')).toBe(1000);
+    expect(actuals.get('Fundraiser #1 (Carnival)')).toBe(200);
   });
 
   it.skipIf(!hasBudgetFixtures)('maps income and expense totals from the sample P&L', () => {
@@ -73,28 +70,32 @@ describe('extractPlBudgetActuals', () => {
     const {actuals} = extractPlBudgetActuals(pl);
 
     expect(actuals.get('Business contributions')).toBe(1730);
-    expect(actuals.get('Annual Fund — Businesses')).toBe(73021);
-    expect(actuals.get('Annual Fund — Families')).toBe(213244);
+    expect(actuals.get('Annual Fund — Businesses')).toBe(74002);
+    expect(actuals.get('Annual Fund — Families')).toBe(244127);
     expect(actuals.get('Store (Online and on campus)')).toBe(20);
-    expect(actuals.get('Snacks for classrooms')).toBe(52);
+    expect(actuals.get('Fundraiser #1 (Carnival) - Wristbands/medallions/etc.')).toBe(9097);
+    expect(actuals.get('Community Fundraisers/Parties with a Purpose')).toBe(6212);
+    expect(actuals.get('Snacks for classrooms')).toBe(147);
     expect(actuals.get('Additional Staffing funds (Music, Art & PE)')).toBe(85000);
     expect(actuals.get('Admin - Accounting')).toBe(80);
     expect(actuals.get('Admin - PTA expenses')).toBe(208);
-    expect(actuals.get('Admin - Bank & credit card fees')).toBe(15);
+    expect(actuals.get('Admin - Bank & credit card fees')).toBe(30);
     expect(actuals.get('Admin - Google Drive')).toBe(58);
     expect(actuals.get('Admin - Liability insurance')).toBe(505);
     expect(actuals.get('Admin - Tax return preparation')).toBe(250);
     expect(actuals.get('Admin - Website')).toBe(0);
-    expect(actuals.get('Fundraiser - Sponsorship signs')).toBe(3166);
-    expect(actuals.get('Fundraiser #1 (Carnival)')).toBe(3461);
+    expect(actuals.get('Fundraiser - Sponsorship signs')).toBe(6446);
+    expect(actuals.get('Fundraiser #1 (Carnival)')).toBe(10994);
+    expect(actuals.get('Academic Enrichment')).toBe(10000);
+    expect(actuals.get('Student & teacher merch')).toBe(7036);
     expect(actuals.get('School Improvements')).toBe(1192);
     expect(actuals.get('Community events')).toBe(114);
-    expect(actuals.get('Cultural arts')).toBe(1670);
+    expect(actuals.get('Cultural arts')).toBe(3562);
     expect(actuals.get('Hospitality - End of semester gifts')).toBe(247);
-    expect(actuals.get('GreenWorks')).toBe(500);
+    expect(actuals.get('GreenWorks')).toBe(620);
     expect(actuals.get('Library')).toBe(1188);
     expect(actuals.get('Teacher lounge coffee & food')).toBe(37);
-    expect(actuals.get('Teacher grant program for Fall')).toBe(391);
+    expect(actuals.get('Teacher grant program for Fall')).toBe(3574);
     expect(actuals.get('Unified Champions')).toBe(600);
   });
 });
@@ -117,14 +118,23 @@ describe('generateMonthBudget', () => {
       expect(result.unmatchedBudgetLines).toEqual([]);
       const rows = parseCsv(result.csv);
       expect(rows[0]?.[1]).toBe('current balance $150,000.00');
-      expect(rows[0]?.[2]).toBe('available for expenses $122,500.00');
+      // $150,000 balance − $27,500 carry-forward − $85,000 staffing reserve
+      expect(rows[0]?.[2]).toBe('available for expenses $37,500.00');
       expect(rows[0]?.[3]).toContain('Key changes from August 2026');
+      expect(rows[0]?.[3]).toContain('Over budget:');
+      expect(rows[0]?.[3]).toContain('Fundraiser #1 (Carnival) $10,994 vs $9,000');
+      expect(rows[0]?.[3]).toContain('Fundraiser - Sponsorship signs $6,446 vs $5,300');
 
       const family = rows.find((r) => r[0]?.startsWith('Annual Fund — Families'));
-      expect(family?.[2]).toBe('$213,244');
+      expect(family?.[2]).toBe('$244,127');
 
-      const carnival = rows.find((r) => r[0] === 'Fundraiser #1 (Carnival)');
-      expect(carnival?.[2]).toBe('$3,461');
+      const carnivalIncome = rows.find((r) =>
+        r[0]?.startsWith('Fundraiser #1 (Carnival) - Wristbands'),
+      );
+      expect(carnivalIncome?.[2]).toBe('$9,097');
+
+      const carnivalExpense = rows.find((r) => r[0] === 'Fundraiser #1 (Carnival)');
+      expect(carnivalExpense?.[2]).toBe('$10,994');
 
       const section = rows.find((r) => r[0]?.startsWith('INCOME'));
       expect(section?.[2]).toContain('9/12/26');
