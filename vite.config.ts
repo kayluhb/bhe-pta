@@ -18,4 +18,9 @@ export default defineConfig({
   resolve: {
     tsconfigPaths: true,
   },
+  // @cloudflare/vite-plugin 2 only emits Worker source maps when observability is on.
+  // Keep uploading them, as 1.x did.
+  environments: {
+    ssr: {build: {sourcemap: true}},
+  },
 });

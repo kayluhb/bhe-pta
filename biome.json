@@ -20,6 +20,7 @@
       "!**/.claude",
       "!**/node_modules",
       "!**/build",
+      "!**/.cloudflare",
       "!**/bhe-redesign-handoff",
       "!**/public/build",
       "!**/.react-router",
