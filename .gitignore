@@ -20,3 +20,5 @@ dist/
 
 # Git worktrees used for isolated feature work
 /.worktrees/
+
+.cloudflare/

@@ -1,3 +1,7 @@
+// Deploys use cloudflare.config.ts (`cf deploy`). This file is kept for
+// Wrangler-only commands: `wrangler types` (cf-typegen/postinstall),
+// `wrangler tail`, `wrangler secret put`/`bulk`, and the `wrangler r2`/`kv` calls in scripts/.
+// Keep it in sync with cloudflare.config.ts.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "bhe-pta",
