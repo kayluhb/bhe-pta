@@ -17,9 +17,6 @@ function isSchemaOutdatedError(error: unknown): boolean {
   );
 }
 
-/** Placeholder contact for treasurer-entered paper rows; not used for outbound mail from this path. */
-const PAPER_ENTRY_REQUESTER_EMAIL = 'e0ed4daea85145fe98c5c919@example.com';
-
 function newReimbursementDraftId(): string {
   return `${Date.now()}-${crypto.randomUUID()}`;
 }
@@ -48,7 +45,7 @@ export async function action({request, context}: Route.ActionArgs) {
     );
   }
 
-  const {lines, payableTo, primaryBudgetAccount} = parsed.data;
+  const {checkNumber, datePaid, email, lines, payableTo, primaryBudgetAccount} = parsed.data;
   const db = env.REIMBURSEMENT_DB;
   const r2 = env.R2_BUCKET;
 
@@ -86,11 +83,12 @@ export async function action({request, context}: Route.ActionArgs) {
 
   const totalAmount = receiptsForDb.reduce((sum, r) => sum + r.amount, 0);
 
+  const requesterEmail = email.trim();
   const requesterForPdf = {
     address: '—',
     dateCheckNeeded: submittedDay,
     dateOfRequest: submittedDay,
-    email: PAPER_ENTRY_REQUESTER_EMAIL,
+    email: requesterEmail,
     payableTo: payableTo.trim(),
   };
 
@@ -100,6 +98,9 @@ export async function action({request, context}: Route.ActionArgs) {
       receipts: receiptsForPdf,
       requester: requesterForPdf,
       submission: {
+        checkAmount: totalAmount,
+        checkNumber,
+        datePaid,
         id: submissionId,
         submittedAt,
         totalAmount,
@@ -124,13 +125,14 @@ export async function action({request, context}: Route.ActionArgs) {
         .prepare(
           `INSERT INTO submissions
             (id, requester_name, requester_email, requester_phone, requester_address,
-             date_check_needed, status, total_amount, pdf_key, submitted_at, school_year_id)
-           VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)`,
+             date_check_needed, status, total_amount, pdf_key, submitted_at, school_year_id,
+             check_amount, check_number, date_paid)
+           VALUES (?, ?, ?, ?, ?, ?, 'check_written', ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           submissionId,
           payableTo.trim(),
-          PAPER_ENTRY_REQUESTER_EMAIL,
+          requesterEmail,
           null,
           null,
           submittedDay,
@@ -138,6 +140,9 @@ export async function action({request, context}: Route.ActionArgs) {
           pdfKey,
           submittedAt,
           schoolYearId,
+          totalAmount,
+          checkNumber,
+          datePaid,
         ),
       ...receiptsForDb.map((receipt, i) =>
         db

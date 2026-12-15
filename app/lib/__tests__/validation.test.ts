@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest';
 
 import {
+  adminPaperSubmissionSchema,
   adminSubmissionContactSchema,
   adminTreasurerFieldsSchema,
   budgetSelectionSchema,
@@ -85,6 +86,54 @@ describe('validation schemas', () => {
     expect(row2.check_amount).toBe(42);
     expect(row2.check_number).toBe('7');
     expect(row2.date_paid).toBe('2026-03-01');
+  });
+
+  it('parses paper submissions with email and check fields', () => {
+    const row = adminPaperSubmissionSchema.parse({
+      checkNumber: ' 1001 ',
+      datePaid: '2026-12-14',
+      email: 'payee@example.com',
+      lines: [{amount: 12.5}, {amount: 7.5}],
+      payableTo: 'Jane Doe',
+      primaryBudgetAccount: 'Classroom — Teacher reimbursement',
+    });
+    expect(row.checkNumber).toBe('1001');
+    expect(row.datePaid).toBe('2026-12-14');
+    expect(row.email).toBe('payee@example.com');
+    expect(row.lines).toHaveLength(2);
+  });
+
+  it('rejects paper submissions with bad email or datePaid', () => {
+    expect(() =>
+      adminPaperSubmissionSchema.parse({
+        datePaid: '2026-12-14',
+        email: 'not-an-email',
+        lines: [{amount: 1}],
+        payableTo: 'Jane',
+        primaryBudgetAccount: 'Classroom — Teacher reimbursement',
+      }),
+    ).toThrow();
+    expect(() =>
+      adminPaperSubmissionSchema.parse({
+        datePaid: '12/14/2026',
+        email: 'payee@example.com',
+        lines: [{amount: 1}],
+        payableTo: 'Jane',
+        primaryBudgetAccount: 'Classroom — Teacher reimbursement',
+      }),
+    ).toThrow();
+  });
+
+  it('normalizes blank paper checkNumber to null', () => {
+    const row = adminPaperSubmissionSchema.parse({
+      checkNumber: '   ',
+      datePaid: '2026-12-14',
+      email: 'payee@example.com',
+      lines: [{amount: 1}],
+      payableTo: 'Jane',
+      primaryBudgetAccount: 'Classroom — Teacher reimbursement',
+    });
+    expect(row.checkNumber).toBeNull();
   });
 
   it('rejects bad receipt rows and budget', () => {
