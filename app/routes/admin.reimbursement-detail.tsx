@@ -1534,23 +1534,25 @@ export default function AdminReimbursementDetail() {
                   </option>
                 ))}
               </select>
-              <label className="mt-4 flex min-h-10 items-start gap-3" htmlFor="email-requester">
-                <input
-                  checked={!skipEmail}
-                  className="mt-0.5 h-5 w-5 accent-[#1F3B2D]"
-                  id="email-requester"
-                  onChange={(event) => setSkipEmail(!event.target.checked)}
-                  type="checkbox"
-                />
-                <span>
-                  <span className="block font-body font-medium text-sm">
-                    Email the requester when I save
+              {status === 'check_delivered' ? (
+                <label className="mt-4 flex min-h-10 items-start gap-3" htmlFor="email-requester">
+                  <input
+                    checked={!skipEmail}
+                    className="mt-0.5 h-5 w-5 accent-[#1F3B2D]"
+                    id="email-requester"
+                    onChange={(event) => setSkipEmail(!event.target.checked)}
+                    type="checkbox"
+                  />
+                  <span>
+                    <span className="block font-body font-medium text-sm">
+                      Email the requester when I save
+                    </span>
+                    <span className="block font-body text-[#5B665F] text-sm">
+                      Sent to {requesterEmail || 'the requester'}
+                    </span>
                   </span>
-                  <span className="block font-body text-[#5B665F] text-sm">
-                    Sent to {requesterEmail || 'the requester'}
-                  </span>
-                </span>
-              </label>
+                </label>
+              ) : null}
               {showCashReminder ? (
                 <>
                   <div aria-hidden="true" className="my-5 h-px bg-[#E3DCCD]" />
