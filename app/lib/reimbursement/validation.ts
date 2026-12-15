@@ -217,7 +217,22 @@ export const adminPaperSubmissionLineSchema = z.object({
   description: z.string().max(500).optional(),
 });
 
+const optionalCheckNumber = z.preprocess(
+  (val) => {
+    if (val === undefined || val === null || val === '') return null;
+    if (typeof val === 'string') {
+      const t = val.trim();
+      return t === '' ? null : t;
+    }
+    return val;
+  },
+  z.union([z.string(), z.null()]),
+);
+
 export const adminPaperSubmissionSchema = z.object({
+  checkNumber: optionalCheckNumber,
+  datePaid: isoDayString,
+  email: z.string().email('Valid email is required'),
   lines: z
     .array(adminPaperSubmissionLineSchema)
     .min(1, 'Add at least one amount')

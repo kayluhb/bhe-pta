@@ -15,6 +15,10 @@ function newAmountRow(): AmountRow {
   return {id: randomUUID(), value: ''};
 }
 
+function todayIsoDay(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
 export function meta({matches}: Route.MetaArgs) {
   return mergeParentMeta(matches, [{title: 'Add paper reimbursement | Admin'}]);
 }
@@ -31,6 +35,9 @@ export default function AdminReimbursementPaper() {
   const navigate = useNavigate();
   const [amountRows, setAmountRows] = useState<AmountRow[]>(() => [newAmountRow()]);
   const [budget, setBudget] = useState<string>(BUDGET_ACCOUNTS[0]);
+  const [checkNumber, setCheckNumber] = useState('');
+  const [datePaid, setDatePaid] = useState(todayIsoDay);
+  const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [payableTo, setPayableTo] = useState('');
@@ -60,6 +67,18 @@ export default function AdminReimbursementPaper() {
       })
       .filter((x): x is {amount: number} => x !== null);
 
+    if (!payableTo.trim()) {
+      setError('Enter who the check is payable to.');
+      return;
+    }
+    if (!email.trim()) {
+      setError('Enter an email.');
+      return;
+    }
+    if (!datePaid.trim()) {
+      setError('Enter the date paid.');
+      return;
+    }
     if (!budget.trim()) {
       setError('Choose a budget account.');
       return;
@@ -73,6 +92,9 @@ export default function AdminReimbursementPaper() {
     try {
       const res = await fetch('/api/admin/reimbursements/paper', {
         body: JSON.stringify({
+          checkNumber: checkNumber.trim() === '' ? null : checkNumber.trim(),
+          datePaid: datePaid.trim(),
+          email: email.trim(),
           lines,
           payableTo: payableTo.trim(),
           primaryBudgetAccount: budget,
@@ -119,8 +141,8 @@ export default function AdminReimbursementPaper() {
 
       <main className="max-w-xl mx-auto px-4 py-8 font-body">
         <p className="text-sm text-charcoal/80 mb-6">
-          Adds a pending submission to the same list as online requests. No receipt files — only
-          payable name, budget account, and amounts (one row per expense line).
+          Adds a Written check to the same list as online requests. No receipt files — payable name,
+          email, budget account, amounts, date paid, and check number.
         </p>
 
         <form
@@ -140,6 +162,22 @@ export default function AdminReimbursementPaper() {
               required
               type="text"
               value={payableTo}
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-charcoal mb-1" htmlFor="email">
+              Email
+            </label>
+            <input
+              autoComplete="email"
+              className="w-full rounded-md border border-gray-300 px-3 py-2 text-charcoal"
+              id="email"
+              name="email"
+              onChange={(ev) => setEmail(ev.target.value)}
+              required
+              type="email"
+              value={email}
             />
           </div>
 
@@ -189,6 +227,36 @@ export default function AdminReimbursementPaper() {
                 </li>
               ))}
             </ul>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-charcoal mb-1" htmlFor="datePaid">
+                Date paid
+              </label>
+              <input
+                className="w-full rounded-md border border-gray-300 px-3 py-2 text-charcoal"
+                id="datePaid"
+                name="datePaid"
+                onChange={(ev) => setDatePaid(ev.target.value)}
+                required
+                type="date"
+                value={datePaid}
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-charcoal mb-1" htmlFor="checkNumber">
+                Check number
+              </label>
+              <input
+                className="w-full rounded-md border border-gray-300 px-3 py-2 text-charcoal"
+                id="checkNumber"
+                name="checkNumber"
+                onChange={(ev) => setCheckNumber(ev.target.value)}
+                type="text"
+                value={checkNumber}
+              />
+            </div>
           </div>
 
           {error ? (
