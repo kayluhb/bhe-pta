@@ -23,14 +23,16 @@ export async function regenerateStoredSubmissionPdf(
 
   const submission = await db
     .prepare(
-      `SELECT id, requester_name, requester_email, requester_phone, total_amount, pdf_key, submitted_at,
-              check_amount, check_number, date_approved, date_paid
+      `SELECT id, requester_name, requester_email, requester_phone, requester_address, date_check_needed,
+              total_amount, pdf_key, submitted_at, check_amount, check_number, date_approved, date_paid
        FROM submissions WHERE id = ?`,
     )
     .bind(submissionId)
     .first<{
       id: string;
       requester_name: string;
+      date_check_needed: string | null;
+      requester_address: string | null;
       requester_email: string;
       requester_phone: string | null;
       total_amount: number;

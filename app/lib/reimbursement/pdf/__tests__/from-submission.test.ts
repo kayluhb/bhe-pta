@@ -36,8 +36,23 @@ describe('buildPdfDataFromSubmission', () => {
     expect(data.budget.splitAccounts).toBe(true);
     expect(data.receipts[0]?.placeOfPurchase).toBe(' Store ');
     expect(data.receipts[1]?.placeOfPurchase).toBeUndefined();
+    expect(data.requester.address).toBe('—');
+    expect(data.requester.dateCheckNeeded).toBe(submission.submitted_at);
     expect(data.requester.phone).toBeUndefined();
     expect(data.submission.checkAmount).toBeNull();
+  });
+
+  it('uses the stored mailing address and check-needed date', () => {
+    const data = buildPdfDataFromSubmission(
+      {
+        ...submission,
+        date_check_needed: ' 2026-02-20 ',
+        requester_address: ' 2108 Barton Hills Drive, Austin, TX 78704 ',
+      },
+      [],
+    );
+    expect(data.requester.address).toBe('2108 Barton Hills Drive, Austin, TX 78704');
+    expect(data.requester.dateCheckNeeded).toBe('2026-02-20');
   });
 
   it('fills treasurer fields when present', () => {

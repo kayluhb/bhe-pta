@@ -46,6 +46,20 @@ describe('generatePDF', () => {
     expect(pdf.byteLength).toBeGreaterThan(500);
   });
 
+  it('includes a full mailing address on its own line', async () => {
+    const address = '2108 Barton Hills Drive, Austin, TX 78704';
+    const pdf = await generatePDF({
+      ...baseData,
+      requester: {...baseData.requester, address, phone: '512-555-0100'},
+    });
+    const text = new TextDecoder('latin1').decode(pdf);
+    expect(text).toContain(`(${address})`);
+    expect(text).toContain('(Phone:)');
+    const addressAt = text.indexOf(`(${address})`);
+    const phoneAt = text.indexOf('(Phone:)');
+    expect(addressAt).toBeGreaterThan(phoneAt);
+  });
+
   it('renders without optional phone and invoice', async () => {
     const {invoiceNumber: _i, phone: _p, ...req} = baseData.requester;
     const pdf = await generatePDF({
