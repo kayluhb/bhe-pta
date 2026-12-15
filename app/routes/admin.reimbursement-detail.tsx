@@ -1375,7 +1375,8 @@ export default function AdminReimbursementDetail() {
                 <div className="min-w-[12rem] flex-1">
                   <p className="font-body font-semibold text-sm">Check request PDF</p>
                   <p className="font-body text-[#5B665F] text-sm">
-                    Address and some original form fields are not stored and show as — in the PDF.
+                    Includes the mailing address. Invoice number is not saved, so a rebuilt PDF
+                    leaves it off.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">

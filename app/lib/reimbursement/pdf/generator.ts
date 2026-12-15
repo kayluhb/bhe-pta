@@ -111,13 +111,18 @@ export async function generatePDF(data: PDFData): Promise<Uint8Array> {
   doc.text(requester.email, valueX2, yPos);
   yPos += 5;
 
-  doc.text('Address:', labelX, yPos);
-  doc.text(requester.address, valueX, yPos);
   if (requester.phone) {
-    doc.text('Phone:', labelX2, yPos);
-    doc.text(requester.phone, valueX2, yPos);
+    doc.text('Phone:', labelX, yPos);
+    doc.text(requester.phone, valueX, yPos);
+    yPos += 5;
   }
-  yPos += 5;
+
+  // Own row, full width: a street address is longer than the old column beside Phone.
+  const addressText = requester.address.trim() || '—';
+  doc.text('Address:', labelX, yPos);
+  const addressLines = doc.splitTextToSize(addressText, 190 - valueX);
+  doc.text(addressLines, valueX, yPos);
+  yPos += addressLines.length > 1 ? (addressLines.length - 1) * 4 + 5 : 5;
 
   doc.text('Date of Request:', labelX, yPos);
   doc.text(formatDate(requester.dateOfRequest), valueX, yPos);

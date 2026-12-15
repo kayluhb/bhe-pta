@@ -5,8 +5,10 @@ export type SubmissionPdfSource = {
   check_amount: number | null;
   check_number: string | null;
   date_approved: string | null;
+  date_check_needed?: string | null;
   date_paid?: string | null;
   id: string;
+  requester_address?: string | null;
   requester_email: string;
   requester_name: string;
   requester_phone: string | null;
@@ -24,8 +26,8 @@ export type ReceiptEntryPdfSource = {
 };
 
 /**
- * Builds {@link PDFData} from D1 rows. Address and invoice # are not stored; placeholders keep the
- * layout valid. Date received on the PDF is always `submitted_at`. Other treasurer fields when set.
+ * Builds {@link PDFData} from D1 rows. Invoice # is not stored. Date received on the PDF is always
+ * `submitted_at`. Address and check-needed date come from the submission when present.
  */
 export function buildPdfDataFromSubmission(
   submission: SubmissionPdfSource,
@@ -50,8 +52,8 @@ export function buildPdfDataFromSubmission(
     },
     receipts,
     requester: {
-      address: '—',
-      dateCheckNeeded: submission.submitted_at,
+      address: submission.requester_address?.trim() || '—',
+      dateCheckNeeded: submission.date_check_needed?.trim() || submission.submitted_at,
       dateOfRequest: submission.submitted_at,
       email: submission.requester_email,
       payableTo: submission.requester_name,
