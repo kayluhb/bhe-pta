@@ -37,8 +37,9 @@ The site will be available at `http://localhost:5173`.
 
 ## Deployment
 
-Deploy to Cloudflare Workers:
+Deploy to Cloudflare Workers with the [`cf` CLI](https://developers.cloudflare.com/cf/). The Worker config is `cloudflare.config.ts`. Run `cf auth login` once first; cf doesn't reuse the Wrangler login.
 
 ```bash
-pnpm prod:deploy
+pnpm prod:deploy   # production (bhe-pta)
+pnpm stage:deploy  # stage (bhe-pta-stage)
 ```

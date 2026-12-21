@@ -5,9 +5,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Build & Development Commands
 
 ```bash
-pnpm dev              # Local dev server with HMR (http://localhost:5173)
-pnpm build            # Production build (react-router build)
-pnpm prod:deploy      # Build + deploy to Cloudflare Workers
+pnpm dev              # Local dev server with HMR (cf dev → react-router dev, http://localhost:5173)
+pnpm build            # Production build (cf build → .cloudflare/output/)
+pnpm prod:deploy      # Build + deploy to Cloudflare Workers (cf deploy)
+pnpm stage:deploy     # react-router build --mode stage + cf deploy --prebuilt --mode stage
 pnpm typecheck        # Full type check: cf-typegen → react-router typegen → tsc -b
 pnpm cf-typegen       # Regenerate Cloudflare binding types (worker-configuration.d.ts)
 pnpm preview          # Build + local preview via Vite
@@ -24,8 +25,8 @@ No test framework is currently configured.
 `workers/app.ts` is the Cloudflare Worker entry point. It handles three concerns:
 
 1. **HTTP requests** — delegates to React Router's server handler for SSR
-2. **Cron triggers** (daily **02:00 UTC**, `0 2 * * *` in [`wrangler.jsonc`](wrangler.jsonc)) — runs scrapers that populate KV caches
-3. **Queue consumer** — [`bhe-pta-receipt-conversion`](wrangler.jsonc) processes receipt conversion jobs (Gemini)
+2. **Cron triggers** (daily **02:00 UTC**, `0 2 * * *` in [`cloudflare.config.ts`](cloudflare.config.ts)) — runs scrapers that populate KV caches
+3. **Queue consumer** — [`bhe-pta-receipt-conversion`](cloudflare.config.ts) processes receipt conversion jobs (Gemini)
 
 ### Routing
 
@@ -59,7 +60,7 @@ All loaders follow a KV-first pattern with mock data fallback (`app/lib/mock-dat
 | `RECEIPT_CONVERSION_QUEUE` | Queue      | Async receipt → PDF pipeline                       |
 | `AI`                       | Workers AI | Budget account suggestions (`@cf/zai-org/glm-5.3`) |
 
-Bindings are declared in `wrangler.jsonc`. Generated binding types live in `worker-configuration.d.ts` (from `pnpm cf-typegen`); extra secrets/optional keys merge via `app/env.d.ts`.
+Bindings are declared in `cloudflare.config.ts` (the `cf` CLI deploys from it; `default` case = production, `stage` case = `--mode stage`). `wrangler.jsonc` is kept in sync for `wrangler types` and other Wrangler-only commands. Local dev state (D1/KV/R2) lives in `.cloudflare/state`; apply local migrations with `pnpm dev:migrate`. Generated binding types live in `worker-configuration.d.ts` (from `pnpm cf-typegen`); extra secrets/optional keys merge via `app/env.d.ts`.
 
 ### Cron Worker (`workers/app.ts` → `scheduled`)
 
@@ -78,7 +79,7 @@ D1 (SQLite) schema lives in `migrations/`. Tables include `submissions`, `receip
 Periodically confirm in the Cloudflare dashboard (this cannot be read from git):
 
 1. **Workers → `bhe-pta` → Triggers** — Only the expected cron (`0 2 * * *`); remove stray triggers on old versions if any appear.
-2. **Queues → `bhe-pta-receipt-conversion`** — Backlog depth, retry rate, age of oldest message; tune [`wrangler.jsonc`](wrangler.jsonc) consumer settings if needed.
+2. **Queues → `bhe-pta-receipt-conversion`** — Backlog depth, retry rate, age of oldest message; tune the consumer settings in [`cloudflare.config.ts`](cloudflare.config.ts) (and mirror them in `wrangler.jsonc`) if needed.
 3. **Analytics / Billing** — Workers invocations, Queues operations, R2 storage and class A/B ops, Workers AI usage, and external Gemini usage (API key billing).
 4. **D1 (optional)** — Rows stuck in `receipt_conversion_jobs` with `status = 'processing'` for a long time, or very old `queued`, may indicate a stuck consumer or abandoned uploads.
 
