@@ -10,8 +10,10 @@
 
 # Cloudflare
 .mf
-.wrangler
+.cloudflare/
 .dev.vars*
+# Wrangler leftovers in checkouts older than the cf CLI migration
+.wrangler
 worker-configuration.d.ts
 
 budgets/

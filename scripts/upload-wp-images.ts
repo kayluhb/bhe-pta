@@ -2,10 +2,10 @@
 
 /**
  * Upload WordPress post images from the cPanel backup to R2.
- * Reads the list of image paths, uploads each one via wrangler.
+ * Reads the list of image paths, uploads each one via the cf CLI.
  */
 
-import {execSync} from 'node:child_process';
+import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 
@@ -37,10 +37,20 @@ for (const path of paths) {
 
   const r2Key = `${R2_PREFIX}/${path}`;
   try {
-    execSync(`npx wrangler r2 object put "${BUCKET}/${r2Key}" --file "${localFile}" --remote`, {
-      stdio: 'pipe',
-      timeout: 30000,
-    });
+    execFileSync(
+      'pnpm',
+      [
+        'exec',
+        'cf',
+        'r2',
+        'objects',
+        'put',
+        r2Key,
+        `--bucket-name=${BUCKET}`,
+        `--file=${localFile}`,
+      ],
+      {stdio: 'pipe', timeout: 30000},
+    );
     uploaded++;
     if (uploaded % 20 === 0) {
       console.log(`  Progress: ${uploaded}/${paths.length}`);

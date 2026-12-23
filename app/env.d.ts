@@ -1,6 +1,6 @@
 /**
- * Secrets and optional bindings not (yet) present in wrangler-generated `Env`.
- * Merges with `worker-configuration.d.ts` via interface merging.
+ * Secrets and optional bindings not declared for deploys in `cloudflare.config.ts`.
+ * Merges with the generated `.cloudflare/types/index.d.ts` (`pnpm cf-typegen`) via interface merging.
  */
 interface Env {
   CLOUDFLARE_ACCOUNT_ID: string;

@@ -1,5 +1,5 @@
 -- Initial schema for PTA Reimbursement Form
--- Run with: wrangler d1 migrations apply pta-reimbursement-db
+-- Run with: pnpm prod:migrate (cf d1 migrations apply)
 
 CREATE TABLE submissions (
   id TEXT PRIMARY KEY,
