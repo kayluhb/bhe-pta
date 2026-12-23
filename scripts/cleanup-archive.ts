@@ -272,7 +272,7 @@ function isSponsorLogo(item: ManifestItem): boolean {
 
 function deleteFromR2(r2Key: string): boolean {
   try {
-    execSync(`wrangler r2 object delete "pta-archive/${r2Key}" --remote`, {
+    execSync(`pnpm exec cf r2 objects delete "${r2Key}" --bucket-name pta-archive --force`, {
       stdio: 'pipe',
       timeout: 15000,
     });

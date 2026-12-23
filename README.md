@@ -37,8 +37,9 @@ The site will be available at `http://localhost:5173`.
 
 ## Deployment
 
-Deploy to Cloudflare Workers:
+Dev, build and deploy use the [`cf` CLI](https://developers.cloudflare.com/cf/). The Worker is configured in `cloudflare.config.ts`. Run `pnpm exec cf auth login` once before your first deploy.
 
 ```bash
-pnpm prod:deploy
+pnpm prod:deploy   # production Worker
+pnpm stage:deploy  # stage Worker (--mode stage)
 ```

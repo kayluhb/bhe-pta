@@ -24,8 +24,7 @@
       "!**/public/build",
       "!**/.react-router",
       "!**/coverage",
-      "!**/.wrangler",
-      "!**/worker-configuration.d.ts",
+      "!**/.cloudflare",
       "!**/*.svg"
     ]
   },

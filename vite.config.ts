@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [
     // Default off: `remoteBindings: true` starts an edge-preview session and calls the
     // Cloudflare API; that fails without a working login/token. Set CF_REMOTE_BINDINGS=1
-    // to use real remote KV/D1/R2/etc. after `wrangler login`.
+    // to use real remote KV/D1/R2/etc. after `cf auth login`.
     cloudflare({
       remoteBindings: process.env.CF_REMOTE_BINDINGS === '1',
       viteEnvironment: {name: 'ssr'},

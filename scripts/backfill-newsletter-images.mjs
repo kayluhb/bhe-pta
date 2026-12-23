@@ -95,10 +95,10 @@ function extractOgImageUrl(html) {
 function kvGet(namespaceId) {
   const out = execFileSync(
     'pnpm',
-    ['exec', 'wrangler', 'kv', 'key', 'get', 'latest', `--namespace-id=${namespaceId}`, '--remote'],
+    ['exec', 'cf', 'kv', 'keys', 'get', 'latest', `--namespace-id=${namespaceId}`, '--text'],
     {encoding: 'utf8', maxBuffer: 10 * 1024 * 1024},
   );
-  // Wrangler may print logs to stdout; find JSON array start
+  // cf may print logs to stdout; find JSON array start
   const start = out.indexOf('[');
   if (start < 0) throw new Error(`No JSON in KV get for ${namespaceId}: ${out.slice(0, 200)}`);
   return JSON.parse(out.slice(start));
@@ -112,14 +112,13 @@ function kvPut(namespaceId, value) {
     'pnpm',
     [
       'exec',
-      'wrangler',
+      'cf',
       'kv',
-      'key',
+      'keys',
       'put',
       'latest',
       `--namespace-id=${namespaceId}`,
-      `--path=${path}`,
-      '--remote',
+      `--file=${path}`,
     ],
     {encoding: 'utf8', stdio: 'inherit'},
   );

@@ -292,7 +292,7 @@ function scanCakeGallery(): FileEntry[] {
 function uploadToR2(sourcePath: string, r2Key: string, contentType: string): boolean {
   try {
     execSync(
-      `wrangler r2 object put "pta-archive/${r2Key}" --file="${sourcePath}" --content-type="${contentType}" --remote`,
+      `pnpm exec cf r2 objects put "${r2Key}" --bucket-name pta-archive --file="${sourcePath}" --content-type="${contentType}"`,
       {stdio: 'pipe', timeout: 30000},
     );
     return true;
