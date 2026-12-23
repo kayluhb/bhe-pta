@@ -1,6 +1,6 @@
 #!/usr/bin/env npx tsx
 
-import {execSync} from 'node:child_process';
+import {execFileSync} from 'node:child_process';
 import {existsSync, readdirSync, type Stats, statSync, writeFileSync} from 'node:fs';
 import {basename, dirname, extname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -291,8 +291,19 @@ function scanCakeGallery(): FileEntry[] {
 
 function uploadToR2(sourcePath: string, r2Key: string, contentType: string): boolean {
   try {
-    execSync(
-      `pnpm exec cf r2 objects put "${r2Key}" --bucket-name pta-archive --file="${sourcePath}" --content-type="${contentType}"`,
+    execFileSync(
+      'pnpm',
+      [
+        'exec',
+        'cf',
+        'r2',
+        'objects',
+        'put',
+        r2Key,
+        '--bucket-name=pta-archive',
+        `--file=${sourcePath}`,
+        `--content-type=${contentType}`,
+      ],
       {stdio: 'pipe', timeout: 30000},
     );
     return true;

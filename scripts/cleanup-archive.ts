@@ -8,7 +8,7 @@
  *   npx tsx scripts/cleanup-archive.ts              # actually delete + regenerate
  */
 
-import {execSync} from 'node:child_process';
+import {execFileSync} from 'node:child_process';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {basename, dirname, extname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -272,10 +272,11 @@ function isSponsorLogo(item: ManifestItem): boolean {
 
 function deleteFromR2(r2Key: string): boolean {
   try {
-    execSync(`pnpm exec cf r2 objects delete "${r2Key}" --bucket-name pta-archive --force`, {
-      stdio: 'pipe',
-      timeout: 15000,
-    });
+    execFileSync(
+      'pnpm',
+      ['exec', 'cf', 'r2', 'objects', 'delete', r2Key, '--bucket-name=pta-archive', '--force'],
+      {stdio: 'pipe', timeout: 15000},
+    );
     return true;
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);

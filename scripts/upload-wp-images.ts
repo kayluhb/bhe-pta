@@ -5,7 +5,7 @@
  * Reads the list of image paths, uploads each one via the cf CLI.
  */
 
-import {execSync} from 'node:child_process';
+import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 
@@ -37,12 +37,19 @@ for (const path of paths) {
 
   const r2Key = `${R2_PREFIX}/${path}`;
   try {
-    execSync(
-      `pnpm exec cf r2 objects put "${r2Key}" --bucket-name ${BUCKET} --file "${localFile}"`,
-      {
-        stdio: 'pipe',
-        timeout: 30000,
-      },
+    execFileSync(
+      'pnpm',
+      [
+        'exec',
+        'cf',
+        'r2',
+        'objects',
+        'put',
+        r2Key,
+        `--bucket-name=${BUCKET}`,
+        `--file=${localFile}`,
+      ],
+      {stdio: 'pipe', timeout: 30000},
     );
     uploaded++;
     if (uploaded % 20 === 0) {

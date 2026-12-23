@@ -62,7 +62,7 @@ All loaders follow a KV-first pattern with mock data fallback (`app/lib/mock-dat
 
 Bindings are declared in `cloudflare.config.ts` and the [`cf` CLI](https://developers.cloudflare.com/cf/) runs dev, build and deploy. Production is the default mode; `--mode stage` selects the stage Worker and its resources. Generated binding types live in `.cloudflare/types/index.d.ts` (from `pnpm cf-typegen`); extra secrets/optional keys merge via `app/env.d.ts`.
 
-Secrets are not in the config for deploys. Set them with `pnpm stage:secret <NAME>` (`cf workers secrets update`). For local dev, put them in `.dev.vars`: `cf dev` loads a `.dev.vars` key only when `cloudflare.config.ts` declares it in `localDevSecrets`, so add each new secret there and in `app/env.d.ts`.
+Secrets are not in the config for deploys. Set them with `pnpm stage:secret <NAME>` (`cf workers secrets update`). The command prompts for the value; in a script, pipe the value via stdin. For local dev, put them in `.dev.vars`: `cf dev` loads a `.dev.vars` key only when `cloudflare.config.ts` declares it in `localDevSecrets`, so add each new secret there and in `app/env.d.ts`.
 
 `cf d1 migrations` takes the database ID, not its name. Local D1/KV/R2 state is in `.cloudflare/state`.
 

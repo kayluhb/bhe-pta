@@ -6,6 +6,7 @@ const DEVELOPMENT_MODE = 'development';
 const COMPATIBILITY_DATE = '2025-04-04';
 const DAILY_REFRESH_CRON = '0 2 * * *';
 
+/** The `*:migrate` scripts in `package.json` repeat the `reimbursementDb` ids. Change them together. */
 type Resources = {
   workerName: string;
   newslettersKvId: string;
@@ -46,6 +47,7 @@ const stage: Resources = {
  * `cf dev` (vite-plugin 2) passes a `.dev.vars` value only when its key is declared as a secret.
  * Declare the keys from `app/env.d.ts` in development mode only: a secret declared for a deploy
  * becomes required, and deployed Workers keep the secrets set with `cf workers secrets update`.
+ * `pnpm preview` builds in production mode, so it gets no `.dev.vars` value.
  */
 const localDevSecrets = {
   ADMIN_EMAIL_ALLOWLIST: bindings.secret(),
